@@ -1,0 +1,4 @@
+fastapi==0.168.0
+uvicorn==0.56.0
+# FastAPI TestClient exercises the directory in this runtime.
+httpx==0.28.1

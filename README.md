@@ -1,6 +1,6 @@
 # WoTBot demo kit
 
-Reusable runtime pieces for WoTBot demos. Version `0.1.3` contains the AI Mock
+Reusable runtime pieces for WoTBot demos. Version `0.2.0` contains the AI Mock
 adapter and read-only WoT Thing Description Directory. Each demo owns its TDs,
 participant manifest, recordings, prompts, data services, and Compose wiring.
 
@@ -15,43 +15,63 @@ participant manifest, recordings, prompts, data services, and Compose wiring.
   WoTBot's `wot-tdd` provider. `manifest_directory.py` serves a participant
   selected from a demo-owned JSON manifest.
 
-For local development, build the versioned images with:
+## Build from source
+
+From 0.2.0, build both images from this checkout with Docker and Buildx.
+GitHub Actions verifies builds on branches, pull requests and tags without
+publishing images. The directory now uses Python directly and needs no WoT
+Replay image. The adapter still uses the upstream CopilotKit AI Mock base.
+Both Dockerfiles pin their base images by digest.
 
 ```sh
 make build
 ```
 
-GitHub Actions builds and checks both images on pushes, pull requests, and
-manual runs. Pushing a `v<version>` tag matching `VERSION` also publishes
-multi-platform images to GHCR:
+This runs `./build-images.sh` for the builder's platform and writes
+`.generated/images.env` with the local image names.
 
-- `ghcr.io/wotbotdev/wotbot-demo-kit-aimock:<version>`
-- `ghcr.io/wotbotdev/wotbot-demo-kit-directory:<version>`
+```dotenv
+WOTBOT_DEMO_KIT_AIMOCK_IMAGE=localhost/wotbot-demo-kit-aimock:0.2.0
+WOTBOT_DEMO_KIT_DIRECTORY_IMAGE=localhost/wotbot-demo-kit-directory:0.2.0
+```
 
-The images contain the pinned public base layers and kit runtime code; demo
-fixtures, TDs, and credentials are not part of the build context. Both demos
-pin the published `0.1.3` images and pull them as needed. A sibling kit
-checkout is useful for changing shared code or rewriting recorded fixtures.
-Both Dockerfiles pin their upstream image digests for repeatable builds.
+To migrate a demo from 0.1.3, replace its two published image references
+with the following Compose settings. Keep the demo's service names, mounts,
+environment and ports. Remove any policy that forces pulls for local builds.
 
-The shared runtime code stays in these images; each demo mounts only its own
-configuration, participant code, TDs and fixtures. To rewrite a demo's recorded
-fixtures, run the kit script from that demo's root:
+```yaml
+services:
+  aimock:
+    image: ${WOTBOT_DEMO_KIT_AIMOCK_IMAGE:?Build the demo kit first}
+  directory:
+    image: ${WOTBOT_DEMO_KIT_DIRECTORY_IMAGE:?Build the demo kit first}
+```
+
+From a sibling demo checkout with a `.env` file, start the services with
+the generated settings.
+
+```sh
+docker compose --env-file .env --env-file ../wotbot-demo-kit/.generated/images.env up -d
+```
+
+Only `./build-images.sh --registry registry.example.org/team` pushes images.
+That mode requires registry credentials and `jq` and writes digest references.
+Use `--output DIR` to write `DIR/images.env` elsewhere. For releases, update
+`VERSION`, rebuild and use a matching `v<version>` tag.
+
+Each demo mounts its own configuration, participant code, TDs and fixtures.
+To rewrite a demo's recorded fixtures, run the kit script from that demo's root.
 
 ```sh
 node ../wotbot-demo-kit/aimock/rewrite-aimock-fixtures.mjs <rules.json>
 ```
-
-Change `VERSION`, rebuild both images, and update demo Compose references when
-releasing shared behavior. Commit and tag the kit revision before using the
-new image tag.
 
 ## Configuration
 
 AI Mock expects `/fixtures` for recordings and `/requests` for optional request
 dumps. `AIMOCK_MODE=live` is accepted as an alias for `proxy` for older Data
 Summit setups. `AIMOCK_PROVIDER` is `openai` or `openrouter`.
-`AIMOCK_UPSTREAM_URL` specifies a provider origin; the older
+`AIMOCK_UPSTREAM_URL` specifies a provider origin. The older
 `AIMOCK_UPSTREAM_BASE_URL` setting accepts an OpenAI-compatible `/v1` base URL.
 The upstream key is `AIMOCK_UPSTREAM_API_KEY`.
 
@@ -59,17 +79,25 @@ The manifest directory expects `PARTICIPANT_KEY` and
 `PARTICIPANT_BASE_URL`. `PARTICIPANT_MANIFEST` points to the demo's JSON
 manifest and `PARTICIPANT_TD_DIR` to its TD directory. A manifest entry has
 `service`, `title`, `description`, `tags`, and a list of TD filenames in
-`things`. The directory image serves metadata only; TD forms may call other
+`things`. The directory image serves metadata only. TD forms may call other
 services.
 
 ## Checks
 
+Use Node.js 22 and a Python 3.12 virtual environment for the source tests.
+The image checks also need Docker with Buildx.
+
 ```sh
+python -m pip install -r directory/requirements.txt
 make check
+make check-images
 ```
 
 Each demo also runs its own manifest and Compose checks.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The kit uses the [MIT License](LICENSE). See [NOTICE.md](NOTICE.md),
+[third-party notices](THIRD_PARTY_NOTICES.md) and [license texts](licenses/).
+Both images include these files in `/usr/share/doc/wotbot-demo-kit/`.
+Demo recordings, manifests and TDs have their own terms.
