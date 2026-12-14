@@ -1,5 +1,10 @@
-*
-!aimock/
-!aimock/*.mjs
-!directory/
-!directory/*.py
+**
+!aimock/request-context.mjs
+!aimock/wotbot-aimock.mjs
+!directory/requirements.txt
+!directory/manifest_directory.py
+!directory/wot_directory.py
+!LICENSE
+!NOTICE.md
+!THIRD_PARTY_NOTICES.md
+!licenses/*.txt
